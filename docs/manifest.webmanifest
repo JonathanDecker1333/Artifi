@@ -1,0 +1,17 @@
+{
+  "name": "Artifi",
+  "short_name": "Artifi",
+  "description": "Artifi personal AI dashboard",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07090f",
+  "theme_color": "#ff7a18",
+  "icons": [
+    {
+      "src": "/phoenix.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

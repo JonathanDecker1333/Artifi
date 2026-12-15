@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ff7a18">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <title>Artifi</title>
+  <style>
+    :root { color-scheme:dark; --bg:#07090f; --orange:#ff7a18; --text:#f7f7f5; --muted:#a7a7a0; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; display:grid; place-items:center; background:var(--bg); color:var(--text); font-family:Georgia,serif; }
+    main { width:min(92vw,440px); text-align:center; }
+    img { width:132px; height:132px; filter:drop-shadow(0 18px 38px rgba(255,122,24,.22)); }
+    h1 { margin:16px 0 8px; font-size:44px; letter-spacing:2px; }
+    p { color:var(--muted); line-height:1.6; }
+    input,button { width:100%; min-height:48px; border-radius:8px; font-size:16px; }
+    input { margin:20px 0 10px; padding:12px 14px; border:1px solid #3a3a36; background:#11120f; color:var(--text); }
+    button { border:0; background:var(--orange); color:#160b02; font-weight:700; cursor:pointer; }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="./phoenix.svg" alt="Artifi phoenix">
+    <h1>ARTIFI</h1>
+    <p>Enter the address printed by your Artifi server.</p>
+    <input id="server" type="url" placeholder="http://192.168.10.35:8080">
+    <button id="open" type="button">Open Artifi</button>
+  </main>
+  <script>
+    const input=document.getElementById('server');
+    input.value=localStorage.getItem('artifi-server')||'';
+    document.getElementById('open').addEventListener('click',()=>{
+      const value=input.value.trim().replace(/\/$/,'');
+      if(!/^https?:\/\//i.test(value)) return;
+      localStorage.setItem('artifi-server',value);
+      location.href=value;
+    });
+    if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+  </script>
+</body>
+</html>
