@@ -3,16 +3,13 @@
 import json
 import secrets
 import socket
-import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 STATIC = Path(__file__).resolve().parent / "dashboard" / "static"
 PAIRING_KEY = "3DECKER"
-PAIRING_EXPIRES_AT = time.monotonic() + 600
-PAIRING_USED = False
-PAIRING_LOCK = threading.Lock()
+PAIRING_EXPIRES_AT = time.monotonic() + 24 * 60 * 60
 TOKENS: dict[str, str] = {}
 
 
@@ -101,15 +98,10 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/login":
             entered = str(body.get("pin", "")).strip().upper()
-            global PAIRING_USED
-            with PAIRING_LOCK:
-                valid = (entered == PAIRING_KEY
-                         and time.monotonic() < PAIRING_EXPIRES_AT
-                         and not PAIRING_USED)
-                if valid:
-                    PAIRING_USED = True
+            valid = (entered == PAIRING_KEY
+                     and time.monotonic() < PAIRING_EXPIRES_AT)
             if not valid:
-                self.send_json(401, {"ok": False, "error": "Invalid, expired, or already used key"})
+                self.send_json(401, {"ok": False, "error": "Invalid or expired key"})
                 return
             token = secrets.token_urlsafe(32)
             TOKENS[token] = entered
@@ -132,7 +124,7 @@ def main() -> None:
     server = ThreadingHTTPServer(("0.0.0.0", 8080), Handler)
     print(f"[Artifi] Open: http://{ip}:8080")
     print(f"[Artifi] Pairing key: {PAIRING_KEY}")
-    print("[Artifi] Pairing key expires in 10 minutes and can be used once.")
+    print("[Artifi] Pairing key is reusable and expires in 24 hours.")
     print("[Artifi] Chrome: menu > Install app / Add to Home screen")
     try:
         server.serve_forever()
