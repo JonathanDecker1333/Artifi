@@ -136,14 +136,14 @@
 </head>
 <body>
   <div class="card" id="card">
-    <div class="logo"><em>J</em>ARVIS</div>
-    <div class="sub">Remote Access</div>
+    <div class="logo"><em>A</em>RTIFI</div>
+    <div class="sub">Pair Artifi</div>
     <p id="reconnecting">Reconnecting…</p>
-    <p class="hint">Press <strong style="color:var(--text)">Remote Control</strong> in the Artifi desktop app to get a QR code or session key.</p>
+    <p class="hint">Enter the pairing code printed in the terminal where you started <code>python3 android.py</code>.</p>
     <div class="key-wrap">
-      <input class="key-input" id="key" type="text" maxlength="6"
+      <input class="key-input" id="key" type="text" maxlength="8"
              autocomplete="off" autocorrect="off" spellcheck="false"
-             placeholder="· · · · · ·">
+             placeholder="Pairing code">
     </div>
     <div class="err" id="err"></div>
     <button class="btn" onclick="doLogin()">CONNECT</button>
