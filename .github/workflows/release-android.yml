@@ -1,0 +1,67 @@
+name: Publish Artifi Android Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Install Android platform
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Prepare release signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ARTIFI_RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "Missing ARTIFI_RELEASE_KEYSTORE_BASE64 repository secret"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/artifi-signing"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/artifi-signing/release.jks"
+          echo "ARTIFI_RELEASE_STORE_FILE=$RUNNER_TEMP/artifi-signing/release.jks" >> "$GITHUB_ENV"
+
+      - name: Set release version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Tag must use vMAJOR.MINOR.PATCH, for example v1.0.1"
+            exit 1
+          fi
+          IFS='.' read -r major minor patch <<< "$version"
+          echo "VERSION_NAME=$version" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$((major * 10000 + minor * 100 + patch))" >> "$GITHUB_ENV"
+
+      - name: Build signed APK
+        env:
+          ARTIFI_RELEASE_STORE_PASSWORD: ${{ secrets.ARTIFI_RELEASE_STORE_PASSWORD }}
+          ARTIFI_RELEASE_KEY_ALIAS: ${{ secrets.ARTIFI_RELEASE_KEY_ALIAS }}
+          ARTIFI_RELEASE_KEY_PASSWORD: ${{ secrets.ARTIFI_RELEASE_KEY_PASSWORD }}
+        run: gradle -p android-native :app:assembleRelease
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Artifi Android ${{ github.ref_name }}
+          generate_release_notes: true
+          files: android-native/app/build/outputs/apk/release/app-release.apk
