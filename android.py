@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 STATIC = Path(__file__).resolve().parent / "dashboard" / "static"
-PAIRING_KEY = "3DECKER"
+PAIRING_KEY = "ARTIFI"
 PAIRING_EXPIRES_AT = time.monotonic() + 24 * 60 * 60
 TOKENS: dict[str, str] = {}
 
