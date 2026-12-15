@@ -1,11 +1,14 @@
 """Dependency-free Artifi PWA launcher for Android."""
 
+import base64
+import hashlib
 import json
 import secrets
 import socket
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 STATIC = Path(__file__).resolve().parent / "dashboard" / "static"
 PAIRING_KEY = "ARTIFI"
@@ -26,6 +29,7 @@ def local_ip() -> str:
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "Artifi/1.0"
+    protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt, *args):
         print("[Artifi] " + (fmt % args))
@@ -40,6 +44,70 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_json(self, status: int, payload: dict):
         self.send_bytes(status, json.dumps(payload).encode("utf-8"), "application/json")
+
+    def _ws_frame(self, opcode: int, payload: bytes = b"") -> None:
+        length = len(payload)
+        frame = bytearray((0x80 | opcode,))
+        if length < 126:
+            frame.append(length)
+        elif length < 65536:
+            frame.append(126)
+            frame.extend(length.to_bytes(2, "big"))
+        else:
+            frame.append(127)
+            frame.extend(length.to_bytes(8, "big"))
+        self.connection.sendall(frame + payload)
+
+    def _serve_websocket(self) -> None:
+        query = parse_qs(urlsplit(self.path).query)
+        token = query.get("token", [""])[0]
+        ws_key = self.headers.get("Sec-WebSocket-Key", "")
+        if token not in TOKENS or not ws_key:
+            self.send_error(401, "Unauthorized")
+            return
+
+        accept = base64.b64encode(hashlib.sha1(
+            (ws_key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode("ascii")
+        ).digest()).decode("ascii")
+        self.send_response(101, "Switching Protocols")
+        self.send_header("Upgrade", "websocket")
+        self.send_header("Connection", "Upgrade")
+        self.send_header("Sec-WebSocket-Accept", accept)
+        self.end_headers()
+        self.wfile.flush()
+
+        def read_exact(size: int) -> bytes:
+            chunks = bytearray()
+            while len(chunks) < size:
+                chunk = self.rfile.read(size - len(chunks))
+                if not chunk:
+                    raise EOFError
+                chunks.extend(chunk)
+            return bytes(chunks)
+
+        try:
+            while True:
+                first, second = read_exact(2)
+                opcode = first & 0x0F
+                length = second & 0x7F
+                if length == 126:
+                    length = int.from_bytes(read_exact(2), "big")
+                elif length == 127:
+                    length = int.from_bytes(read_exact(8), "big")
+                if length > 1_048_576:
+                    self._ws_frame(8, b"message too large")
+                    break
+                mask = read_exact(4) if second & 0x80 else b""
+                payload = read_exact(length)
+                if mask:
+                    payload = bytes(byte ^ mask[i % 4] for i, byte in enumerate(payload))
+                if opcode == 8:
+                    self._ws_frame(8, payload[:125])
+                    break
+                if opcode == 9:
+                    self._ws_frame(10, payload)
+        except (ConnectionError, EOFError, OSError):
+            pass
 
     def do_HEAD(self):
         path = self.path.split("?", 1)[0]
@@ -63,6 +131,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?", 1)[0]
+        if path == "/ws":
+            self._serve_websocket()
+            return
+
         files = {
             "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
             "/sw.js": ("sw.js", "application/javascript"),
