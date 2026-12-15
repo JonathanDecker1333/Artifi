@@ -8,7 +8,7 @@
   "theme_color": "#ff7a18",
   "icons": [
     {
-      "src": "/phoenix.svg",
+      "src": "/shield.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

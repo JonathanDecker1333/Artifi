@@ -1,7 +1,7 @@
-const CACHE = "artifi-dashboard-v1";
+const CACHE = "artifi-dashboard-v2";
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(["/", "/phoenix.svg"])));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(["/", "/shield.svg"])));
   self.skipWaiting();
 });
 

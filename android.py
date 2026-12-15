@@ -1,13 +1,18 @@
 """Dependency-free Artifi PWA launcher for Android."""
 
 import base64
+import ast
 import hashlib
+import io
 import json
+import re
 import secrets
 import socket
 import time
+import uuid
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from urllib.parse import parse_qs, urlsplit
@@ -16,10 +21,23 @@ STATIC = Path(__file__).resolve().parent / "dashboard" / "static"
 PAIRING_KEY = "ARTIFI"
 PAIRING_EXPIRES_AT = time.monotonic() + 24 * 60 * 60
 TOKENS: dict[str, str] = {}
+PROJECT_ARTIFACTS: dict[str, bytes] = {}
 CONFIG_PATH = Path(__file__).resolve().parent / "config" / "api_keys.json"
 
 
-def gemini_reply(prompt: str) -> str:
+def clean_reply(text: str) -> str:
+    cleaned = []
+    for line in text.splitlines():
+        line = re.sub(r"^\s{0,3}#{1,6}\s+", "", line)
+        line = re.sub(r"^\s*\*\s+", "- ", line)
+        line = line.replace("**", "").replace("__", "").replace("~~", "").replace("`", "")
+        line = re.sub(r"(?<!\w)\*|\*(?!\w)", "", line)
+        cleaned.append(line)
+    return "\n".join(cleaned).strip()
+
+
+def gemini_generate(prompt: str, system_prompt: str, max_output_tokens: int = 1024,
+                    response_mime_type: str = "text/plain") -> str:
     try:
         config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
         api_key = str(config.get("gemini_api_key") or "").strip()
@@ -30,10 +48,14 @@ def gemini_reply(prompt: str) -> str:
 
     payload = json.dumps({
         "system_instruction": {
-            "parts": [{"text": "You are Artifi, a helpful personal AI assistant. Be clear, useful, and concise."}]
+            "parts": [{"text": system_prompt}]
         },
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.7, "maxOutputTokens": 1024},
+        "generationConfig": {
+            "temperature": 0.7,
+            "maxOutputTokens": max_output_tokens,
+            "responseMimeType": response_mime_type,
+        },
     }).encode("utf-8")
     models = (
         "gemini-3.5-flash-lite",
@@ -69,6 +91,93 @@ def gemini_reply(prompt: str) -> str:
     if last_status == 401 or last_status == 403:
         raise RuntimeError("Gemini refused the API key. Check that the key is active and has Gemini API access.")
     raise RuntimeError(f"Gemini could not answer (HTTP {last_status or 'unknown'}). Check key access or try again later.")
+
+
+def gemini_reply(prompt: str) -> str:
+    return clean_reply(gemini_generate(
+        prompt,
+        "You are Artifi, a helpful personal AI assistant. Be clear, useful, and concise.",
+    ))
+
+
+def _validate_project_files(files: object) -> tuple[dict[str, str], list[str]]:
+    if not isinstance(files, dict) or not files:
+        raise ValueError("The builder returned no project files.")
+    if len(files) > 20:
+        raise ValueError("The project is too large. Ask for fewer than 20 files.")
+
+    safe_files: dict[str, str] = {}
+    errors = []
+    total_size = 0
+    for raw_path, source in files.items():
+        if not isinstance(raw_path, str) or not isinstance(source, str):
+            raise ValueError("Project file paths and contents must be text.")
+        if "\\" in raw_path or len(raw_path) > 180:
+            raise ValueError("The builder returned an unsafe file path.")
+        path = PurePosixPath(raw_path)
+        if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+            raise ValueError("The builder returned an unsafe file path.")
+        total_size += len(source.encode("utf-8"))
+        if total_size > 1_000_000:
+            raise ValueError("The generated project exceeds the 1 MB limit.")
+        normalized = path.as_posix()
+        safe_files[normalized] = source
+        if normalized.endswith(".py"):
+            try:
+                ast.parse(source, filename=normalized)
+            except SyntaxError as error:
+                errors.append(f"{normalized}:{error.lineno}: {error.msg}")
+        elif normalized.endswith(".json"):
+            try:
+                json.loads(source)
+            except json.JSONDecodeError as error:
+                errors.append(f"{normalized}:{error.lineno}: invalid JSON")
+    return safe_files, errors
+
+
+def build_project(description: str) -> tuple[str, list[str]]:
+    system_prompt = (
+        "You generate small, complete software projects. Return only valid JSON with one top-level "
+        "object property named files; files maps relative file paths to complete UTF-8 text contents. "
+        "Never include absolute paths, parent traversal, binary data, or more than 20 files. "
+        "Include a README with setup and run instructions. Do not claim code was run."
+    )
+    prompt = (
+        "Create this project: " + description +
+        "\nReturn JSON only in this shape: {\"files\": {\"README.md\": \"...\", \"index.html\": \"...\"}}."
+    )
+    raw = gemini_generate(prompt, system_prompt, 8192, "application/json")
+    try:
+        project = json.loads(raw)
+    except json.JSONDecodeError:
+        raise ValueError("Gemini did not return valid project JSON. Try a shorter project description.") from None
+
+    files, errors = _validate_project_files(project.get("files") if isinstance(project, dict) else None)
+    for _ in range(2):
+        if not errors:
+            break
+        repair_prompt = (
+            "Fix these syntax errors and return the entire corrected project as JSON with a top-level "
+            "files object. Preserve the requested behavior. Errors:\n" + "\n".join(errors) +
+            "\nCurrent files:\n" + json.dumps({"files": files}, ensure_ascii=False)
+        )
+        try:
+            project = json.loads(gemini_generate(repair_prompt, system_prompt, 8192, "application/json"))
+        except json.JSONDecodeError:
+            raise ValueError("The automatic repair response was not valid JSON.") from None
+        files, errors = _validate_project_files(project.get("files") if isinstance(project, dict) else None)
+    if errors:
+        raise ValueError("Automatic syntax repair could not finish: " + "; ".join(errors[:3]))
+
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+        for path, source in files.items():
+            bundle.writestr(path, source)
+    artifact_id = uuid.uuid4().hex
+    PROJECT_ARTIFACTS[artifact_id] = archive.getvalue()
+    while len(PROJECT_ARTIFACTS) > 5:
+        PROJECT_ARTIFACTS.pop(next(iter(PROJECT_ARTIFACTS)))
+    return artifact_id, list(files)
 
 
 def local_ip() -> str:
@@ -168,7 +277,7 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         known = {
             "/", "/login", "/manifest.webmanifest", "/sw.js",
-            "/phoenix.svg", "/api/status",
+            "/phoenix.svg", "/shield.svg", "/api/status",
         }
         if path not in known:
             self.send_bytes(404, b"", "text/plain")
@@ -194,6 +303,7 @@ class Handler(BaseHTTPRequestHandler):
             "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
             "/sw.js": ("sw.js", "application/javascript"),
             "/phoenix.svg": ("phoenix.svg", "image/svg+xml"),
+            "/shield.svg": ("shield.svg", "image/svg+xml"),
         }
         if path in files:
             name, content_type = files[path]
@@ -211,6 +321,22 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/status":
             self.send_json(200, {"ok": True, "assistant": "Artifi"})
+            return
+
+        if path.startswith("/api/download/"):
+            token = self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+            artifact_id = path.removeprefix("/api/download/")
+            archive = PROJECT_ARTIFACTS.get(artifact_id)
+            if token not in TOKENS or archive is None:
+                self.send_json(404, {"ok": False, "error": "Project download expired. Build it again."})
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Disposition", f'attachment; filename="artifi-project-{artifact_id[:8]}.zip"')
+            self.send_header("Content-Length", str(len(archive)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(archive)
             return
 
         self.send_json(404, {"ok": False, "error": "Not found"})
@@ -237,6 +363,27 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/device-login":
             self.send_json(401, {"ok": False, "error": "Use the pairing key on this Android launcher"})
+            return
+
+        if path == "/api/build":
+            token = self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+            if token not in TOKENS:
+                self.send_json(401, {"ok": False, "error": "Pair again to reconnect."})
+                return
+            description = str(body.get("description") or "").strip()
+            if not description:
+                self.send_json(400, {"ok": False, "error": "Describe what you want to build."})
+                return
+            try:
+                artifact_id, files = build_project(description[:8000])
+            except (RuntimeError, ValueError) as error:
+                self.send_json(502, {"ok": False, "error": str(error)})
+                return
+            self.send_json(200, {
+                "ok": True,
+                "files": files,
+                "download_url": f"/api/download/{artifact_id}",
+            })
             return
 
         if path in ("/api/command", "/api/wake"):

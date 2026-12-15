@@ -8,15 +8,15 @@
   <title>Artifi</title>
   <style>
     :root {
-      color-scheme: dark;
-      --bg: #10110f;
-      --panel: #191b18;
-      --line: #30332d;
-      --text: #f3f1e9;
-      --muted: #a4a79e;
-      --ember: #ff8a36;
-      --mint: #86d8b2;
-      --user: #263d35;
+      color-scheme: light;
+      --bg: #edf3ef;
+      --panel: #ffffff;
+      --line: #cbd9d1;
+      --text: #172722;
+      --muted: #52665e;
+      --ember: #bd4f32;
+      --mint: #167568;
+      --user: #deeee6;
     }
     * { box-sizing: border-box; }
     html, body { height: 100%; margin: 0; }
@@ -29,7 +29,7 @@
     header {
       display: flex; align-items: center; gap: 12px;
       padding: max(12px, env(safe-area-inset-top)) 18px 12px;
-      border-bottom: 1px solid var(--line); background: #141512;
+      border-bottom: 1px solid var(--line); background: var(--panel);
     }
     .mark { width: 38px; height: 38px; flex: 0 0 38px; }
     .identity { min-width: 0; }
@@ -37,18 +37,22 @@
     .identity span { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
     .status { margin-left: auto; display: flex; align-items: center; gap: 7px; color: var(--mint); font-size: 12px; }
     .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    #voiceSelect { max-width: 126px; min-height: 36px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--text); padding: 0 7px; }
+    .quick-strip { display: flex; align-items: center; gap: 8px; overflow-x: auto; padding: 9px 14px; border-bottom: 1px solid var(--line); background: #e4ece7; }
+    .quick-strip button, .quick-strip a { flex: 0 0 auto; min-height: 34px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); text-decoration: none; font-size: 12px; }
+    .quick-strip output { flex: 0 0 auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
     main { width: min(100%, 760px); margin: 0 auto; padding: 22px 18px; overflow-y: auto; }
     .welcome { margin: 10px 0 28px; }
     .welcome h1 { margin: 0 0 8px; font-family: Georgia, serif; font-weight: 400; font-size: 29px; }
     .welcome p { max-width: 36em; margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
     #feed { display: flex; flex-direction: column; gap: 15px; padding-bottom: 18px; }
     .message { max-width: min(88%, 600px); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.55; }
-    .message.user { align-self: flex-end; padding: 11px 15px; border: 1px solid #365246; border-radius: 16px 16px 4px 16px; background: var(--user); }
+    .message.user { align-self: flex-end; padding: 11px 15px; border: 1px solid #bad5c7; border-radius: 16px 16px 4px 16px; background: var(--user); }
     .message.assistant { align-self: flex-start; padding: 2px 0; }
-    .message.error { color: #ffb38a; }
+    .message.error { color: #9d321d; }
     .label { display: block; margin-bottom: 4px; color: var(--ember); font-size: 11px; font-weight: 700; letter-spacing: .7px; }
     .thinking { color: var(--muted); font-size: 13px; }
-    footer { border-top: 1px solid var(--line); background: #141512; padding: 11px 14px 8px; }
+    footer { border-top: 1px solid var(--line); background: var(--panel); padding: 11px 14px 8px; }
     .tools { width: min(100%, 760px); margin: auto; display: flex; align-items: end; gap: 8px; }
     textarea {
       flex: 1; min-width: 0; min-height: 48px; max-height: 140px; resize: none;
@@ -58,34 +62,65 @@
     textarea:focus { border-color: var(--ember); }
     button { min-width: 46px; height: 46px; border: 1px solid var(--line); border-radius: 13px; background: var(--panel); color: var(--text); font: inherit; cursor: pointer; }
     button:active { transform: scale(.96); }
-    #mic.active { border-color: var(--ember); background: #422817; color: #ffc18c; }
-    #send { min-width: 68px; border-color: var(--ember); background: var(--ember); color: #20150d; font-weight: 700; }
+    #mic.active { border-color: var(--ember); background: #fae5dc; color: #8e321e; }
+    #send, #buildButton { min-width: 68px; border-color: var(--mint); background: var(--mint); color: #fff; font-weight: 700; }
     .voice-toggle { width: auto; min-width: 0; height: auto; margin: 7px 0 0; padding: 5px 0; border: 0; background: none; color: var(--muted); font-size: 12px; }
     .voice-toggle[aria-pressed="true"] { color: var(--mint); }
     nav {
       display: flex; justify-content: center; gap: 12px;
       padding: 8px 14px max(9px, env(safe-area-inset-bottom));
-      border-top: 1px solid var(--line); background: #141512;
+      border-top: 1px solid var(--line); background: var(--panel);
     }
-    nav button { min-width: 120px; height: 42px; border: 0; background: transparent; color: var(--muted); font-size: 13px; }
-    nav button[aria-current="page"] { color: var(--ember); background: #2a2018; }
-    #installHelp { position: fixed; inset: auto 14px 80px; max-width: 430px; margin: auto; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: #20221e; box-shadow: 0 12px 40px #0009; line-height: 1.5; }
+    nav button { min-width: 92px; height: 42px; border: 0; background: transparent; color: var(--muted); font-size: 13px; }
+    nav button[aria-current="page"] { color: var(--mint); background: #e4f1eb; }
+    #installHelp { position: fixed; inset: auto 14px 80px; max-width: 430px; margin: auto; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: 0 12px 40px #12251e33; line-height: 1.5; }
     #installHelp[hidden] { display: none; }
+    #builderView[hidden], #chatView[hidden] { display: none; }
+    #builderView { width: min(100%, 760px); margin: 0 auto; padding: 12px 18px 24px; }
+    #builderView h1 { margin: 0 0 8px; font: 400 29px Georgia, serif; }
+    #builderView p { color: var(--muted); font-size: 14px; line-height: 1.55; }
+    #buildPrompt { width: 100%; min-height: 150px; margin: 12px 0; padding: 14px; resize: vertical; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); font: inherit; line-height: 1.5; }
+    #buildStatus { min-height: 24px; color: var(--muted); font-size: 13px; }
+    #buildFiles { margin-top: 18px; }
+    #fileList { padding-left: 20px; color: var(--text); line-height: 1.7; }
+    #downloadProject { display: inline-block; margin-top: 14px; padding: 12px 16px; border-radius: 9px; background: var(--mint); color: #fff; text-decoration: none; font-weight: 700; }
     @media (min-width: 700px) { main { padding-top: 36px; } .welcome h1 { font-size: 36px; } }
   </style>
 </head>
 <body>
   <header>
-    <img class="mark" src="/phoenix.svg" alt="">
+    <img class="mark" src="/shield.svg" alt="">
     <div class="identity"><strong>ARTIFI</strong><span>Personal AI</span></div>
+    <select id="voiceSelect" aria-label="Spoken voice" title="Change spoken voice"><option value="">System voice</option></select>
     <div class="status" id="status" role="status">Ready</div>
   </header>
+  <section class="quick-strip" aria-label="Phone information and quick links">
+    <button id="weatherButton" type="button">Weather</button>
+    <output id="weatherInfo" aria-live="polite">Weather: tap to check</output>
+    <output id="batteryInfo" aria-live="polite">Battery: checking</output>
+    <a href="https://www.youtube.com/" target="_blank" rel="noopener">YouTube</a>
+    <a href="https://www.google.com/" target="_blank" rel="noopener">Google</a>
+  </section>
   <main id="main">
-    <section class="welcome" id="welcome">
-      <h1>What can I help with?</h1>
-      <p>Ask a question or tap Mic to speak. Messages are sent to Gemini using the key saved on this device.</p>
+    <section id="chatView">
+      <section class="welcome" id="welcome">
+        <h1>What can I help with?</h1>
+        <p>Ask a question or tap Mic to speak. Messages are sent to Gemini using the key saved on this device.</p>
+      </section>
+      <section id="feed" aria-live="polite" aria-label="Conversation"></section>
     </section>
-    <section id="feed" aria-live="polite" aria-label="Conversation"></section>
+    <section id="builderView" hidden>
+      <h1>Build a project</h1>
+      <p>Describe a website, tool, or code project. Artifi checks Python and JSON syntax, attempts fixes, then packages the files for download. Generated code is not run automatically.</p>
+      <textarea id="buildPrompt" placeholder="Example: Build a responsive portfolio website with a project gallery and contact form."></textarea>
+      <button id="buildButton" type="button">Create project</button>
+      <div id="buildStatus" role="status"></div>
+      <section id="buildFiles" hidden>
+        <strong>Project files</strong>
+        <ul id="fileList"></ul>
+        <a id="downloadProject" href="#">Download ZIP</a>
+      </section>
+    </section>
   </main>
   <footer>
     <div class="tools">
@@ -97,6 +132,7 @@
   </footer>
   <nav aria-label="Main navigation">
     <button id="chatTab" type="button" aria-current="page">Chat</button>
+    <button id="buildTab" type="button">Build</button>
     <button id="installTab" type="button">Install app</button>
   </nav>
   <div id="installHelp" role="status" hidden></div>
@@ -109,12 +145,27 @@
     const mic = document.getElementById('mic');
     const status = document.getElementById('status');
     const voiceReplies = document.getElementById('voiceReplies');
+    const voiceSelect = document.getElementById('voiceSelect');
     const installHelp = document.getElementById('installHelp');
+    const weatherInfo = document.getElementById('weatherInfo');
+    const batteryInfo = document.getElementById('batteryInfo');
+    const chatView = document.getElementById('chatView');
+    const builderView = document.getElementById('builderView');
     let busy = false;
     let recognition = null;
     let listening = false;
     let installPrompt = null;
     let pauseVoiceForReply = false;
+    let availableVoices = [];
+
+    function cleanReply(text) {
+      return text.split('\n').map(line => line
+        .replace(/^\s{0,3}#{1,6}\s+/, '')
+        .replace(/^\s*\*\s+/, '- ')
+        .replace(/\*\*|__|~~|`/g, '')
+        .replace(/(^|[^\w])\*|\*(?!\w)/g, '$1')
+      ).join('\n').trim();
+    }
 
     function addMessage(role, text, extra = '') {
       const node = document.createElement('div');
@@ -141,6 +192,7 @@
       }
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = navigator.language || 'en-US';
+      utterance.voice = availableVoices.find(voice => voice.name === voiceSelect.value) || null;
       utterance.onend = () => {
         if (pauseVoiceForReply && listening) {
           pauseVoiceForReply = false;
@@ -149,6 +201,66 @@
       };
       speechSynthesis.speak(utterance);
     }
+
+    const weatherDescription = code => ({
+      0: 'clear', 1: 'mostly clear', 2: 'partly cloudy', 3: 'overcast',
+      45: 'foggy', 48: 'foggy', 51: 'light drizzle', 53: 'drizzle', 55: 'heavy drizzle',
+      61: 'light rain', 63: 'rain', 65: 'heavy rain', 71: 'light snow', 73: 'snow',
+      75: 'heavy snow', 80: 'rain showers', 81: 'rain showers', 82: 'heavy showers',
+      95: 'thunderstorms', 96: 'thunderstorms with hail', 99: 'thunderstorms with hail'
+    })[code] || 'changing conditions';
+
+    function currentWeather() {
+      return new Promise((resolve, reject) => {
+        if (!navigator.geolocation) { reject(new Error('Location is not supported by this browser.')); return; }
+        navigator.geolocation.getCurrentPosition(async position => {
+          try {
+            const { latitude, longitude } = position.coords;
+            const url = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=auto`;
+            const response = await fetch(url);
+            if (!response.ok) throw new Error('Weather service is unavailable.');
+            const data = await response.json();
+            const current = data.current;
+            resolve(`Currently ${Math.round(current.temperature_2m)} degrees, ${weatherDescription(current.weather_code)}, humidity ${Math.round(current.relative_humidity_2m)} percent, wind ${Math.round(current.wind_speed_10m)} kilometers per hour.`);
+          } catch (error) { reject(error); }
+        }, () => reject(new Error('Allow location access to get local weather.')), { timeout: 12000, maximumAge: 600000 });
+      });
+    }
+
+    async function showWeather() {
+      weatherInfo.textContent = 'Weather: locating…';
+      try {
+        const report = await currentWeather();
+        weatherInfo.textContent = report.replace(/^Currently /, '');
+        return report;
+      } catch (error) {
+        weatherInfo.textContent = error.message;
+        throw error;
+      }
+    }
+
+    async function updateBattery() {
+      if (!navigator.getBattery) {
+        batteryInfo.textContent = 'Battery: unavailable in this browser';
+        return;
+      }
+      try {
+        const battery = await navigator.getBattery();
+        const render = () => {
+          const charging = battery.charging ? ' · charging' : '';
+          batteryInfo.textContent = `Battery: ${Math.round(battery.level * 100)}%${charging}`;
+        };
+        render();
+        battery.addEventListener('levelchange', render);
+        battery.addEventListener('chargingchange', render);
+      } catch (_) {
+        batteryInfo.textContent = 'Battery: unavailable in this browser';
+      }
+    }
+    updateBattery();
+    document.getElementById('weatherButton').addEventListener('click', async () => {
+      try { speak(await showWeather()); } catch (_) {}
+    });
 
     async function sendMessage(text = prompt.value.trim()) {
       if (!text || busy) return;
@@ -159,6 +271,18 @@
       status.textContent = 'Thinking';
       document.getElementById('send').disabled = true;
       try {
+        if (/\b(weather|forecast)\b/i.test(text)) {
+          const report = await currentWeather();
+          weatherInfo.textContent = report.replace(/^Currently /, '');
+          pending.replaceChildren();
+          const label = document.createElement('span');
+          label.className = 'label';
+          label.textContent = 'ARTIFI';
+          const answer = cleanReply(report);
+          pending.append(label, document.createTextNode(answer));
+          speak(answer);
+          return;
+        }
         const response = await fetch('/api/command', {
           method: 'POST',
           headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -175,8 +299,9 @@
         const label = document.createElement('span');
         label.className = 'label';
         label.textContent = 'ARTIFI';
-        pending.append(label, document.createTextNode(data.text));
-        speak(data.text);
+        const answer = cleanReply(data.text || '');
+        pending.append(label, document.createTextNode(answer));
+        speak(answer);
       } catch (error) {
         pending.classList.add('error');
         pending.textContent = error.message || 'Could not reach Artifi.';
@@ -191,6 +316,68 @@
     document.getElementById('send').addEventListener('click', () => sendMessage());
     prompt.addEventListener('keydown', event => {
       if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(); }
+    });
+
+    function refreshVoices() {
+      if (!('speechSynthesis' in window)) return;
+      const selected = localStorage.getItem('artifi-voice') || '';
+      availableVoices = speechSynthesis.getVoices();
+      voiceSelect.replaceChildren(new Option('System voice', ''));
+      availableVoices.forEach(voice => voiceSelect.add(new Option(`${voice.name} (${voice.lang})`, voice.name)));
+      if (availableVoices.some(voice => voice.name === selected)) voiceSelect.value = selected;
+    }
+    refreshVoices();
+    if ('speechSynthesis' in window) speechSynthesis.addEventListener('voiceschanged', refreshVoices);
+    voiceSelect.addEventListener('change', () => localStorage.setItem('artifi-voice', voiceSelect.value));
+
+    function showView(name) {
+      const isBuild = name === 'build';
+      chatView.hidden = isBuild;
+      builderView.hidden = !isBuild;
+      document.getElementById('chatTab').toggleAttribute('aria-current', !isBuild);
+      document.getElementById('buildTab').toggleAttribute('aria-current', isBuild);
+      if (isBuild) document.getElementById('buildPrompt').focus();
+      else prompt.focus();
+    }
+    document.getElementById('chatTab').addEventListener('click', () => showView('chat'));
+    document.getElementById('buildTab').addEventListener('click', () => showView('build'));
+
+    document.getElementById('buildButton').addEventListener('click', async () => {
+      const description = document.getElementById('buildPrompt').value.trim();
+      const buildStatus = document.getElementById('buildStatus');
+      const buildButton = document.getElementById('buildButton');
+      if (!description) { buildStatus.textContent = 'Describe what you want to build first.'; return; }
+      buildButton.disabled = true;
+      buildStatus.textContent = 'Generating and checking project files…';
+      document.getElementById('buildFiles').hidden = true;
+      try {
+        const response = await fetch('/api/build', {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ description })
+        });
+        const data = await response.json();
+        if (response.status === 401) { sessionStorage.removeItem('jarvis_token'); location.replace('/login'); return; }
+        if (!response.ok || !data.ok) throw new Error(data.error || `Build failed (${response.status})`);
+        const list = document.getElementById('fileList');
+        list.replaceChildren(...data.files.map(path => { const item = document.createElement('li'); item.textContent = path; return item; }));
+        const download = document.getElementById('downloadProject');
+        download.onclick = async event => {
+          event.preventDefault();
+          const fileResponse = await fetch(data.download_url, { headers: { 'Authorization': `Bearer ${token}` } });
+          if (!fileResponse.ok) { buildStatus.textContent = 'Download expired. Create the project again.'; return; }
+          const blobUrl = URL.createObjectURL(await fileResponse.blob());
+          const link = document.createElement('a');
+          link.href = blobUrl; link.download = 'artifi-project.zip'; link.click();
+          URL.revokeObjectURL(blobUrl);
+        };
+        document.getElementById('buildFiles').hidden = false;
+        buildStatus.textContent = `Ready. ${data.files.length} files checked.`;
+      } catch (error) {
+        buildStatus.textContent = error.message || 'Could not build project.';
+      } finally {
+        buildButton.disabled = false;
+      }
     });
 
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -265,10 +452,6 @@
         : 'To install: open the browser menu and tap Install app or Add to Home screen.';
       installHelp.hidden = false;
       setTimeout(() => { installHelp.hidden = true; }, 7000);
-    });
-    document.getElementById('chatTab').addEventListener('click', () => {
-      main.scrollTop = 0;
-      prompt.focus();
     });
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
