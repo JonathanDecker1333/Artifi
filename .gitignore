@@ -1,0 +1,20 @@
+# Secrets and local configuration
+config/api_keys.json
+config/certs/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+
+# Runtime state
+logs/
+uploads/
+*.db
+*.sqlite*
+
+# Platform artifacts
+.DS_Store
+Thumbs.db
