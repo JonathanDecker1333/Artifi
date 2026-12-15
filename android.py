@@ -3,13 +3,16 @@
 import json
 import secrets
 import socket
-import string
+import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 STATIC = Path(__file__).resolve().parent / "dashboard" / "static"
-KEY_CHARS = string.ascii_uppercase.replace("O", "").replace("I", "") + "23456789"
-PAIRING_KEY = "".join(secrets.choice(KEY_CHARS) for _ in range(8))
+PAIRING_KEY = "3DECKER"
+PAIRING_EXPIRES_AT = time.monotonic() + 600
+PAIRING_USED = False
+PAIRING_LOCK = threading.Lock()
 TOKENS: dict[str, str] = {}
 
 
@@ -98,12 +101,19 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/login":
             entered = str(body.get("pin", "")).strip().upper()
-            if entered == PAIRING_KEY:
-                token = secrets.token_urlsafe(32)
-                TOKENS[token] = entered
-                self.send_json(200, {"ok": True, "token": token})
-            else:
-                self.send_json(401, {"ok": False, "error": "Invalid or expired key"})
+            global PAIRING_USED
+            with PAIRING_LOCK:
+                valid = (entered == PAIRING_KEY
+                         and time.monotonic() < PAIRING_EXPIRES_AT
+                         and not PAIRING_USED)
+                if valid:
+                    PAIRING_USED = True
+            if not valid:
+                self.send_json(401, {"ok": False, "error": "Invalid, expired, or already used key"})
+                return
+            token = secrets.token_urlsafe(32)
+            TOKENS[token] = entered
+            self.send_json(200, {"ok": True, "token": token})
             return
 
         if path == "/api/device-login":
@@ -122,6 +132,7 @@ def main() -> None:
     server = ThreadingHTTPServer(("0.0.0.0", 8080), Handler)
     print(f"[Artifi] Open: http://{ip}:8080")
     print(f"[Artifi] Pairing key: {PAIRING_KEY}")
+    print("[Artifi] Pairing key expires in 10 minutes and can be used once.")
     print("[Artifi] Chrome: menu > Install app / Add to Home screen")
     try:
         server.serve_forever()
