@@ -8,12 +8,67 @@ import socket
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 from urllib.parse import parse_qs, urlsplit
 
 STATIC = Path(__file__).resolve().parent / "dashboard" / "static"
 PAIRING_KEY = "ARTIFI"
 PAIRING_EXPIRES_AT = time.monotonic() + 24 * 60 * 60
 TOKENS: dict[str, str] = {}
+CONFIG_PATH = Path(__file__).resolve().parent / "config" / "api_keys.json"
+
+
+def gemini_reply(prompt: str) -> str:
+    try:
+        config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        api_key = str(config.get("gemini_api_key") or "").strip()
+    except (OSError, ValueError):
+        api_key = ""
+    if not api_key:
+        raise RuntimeError("Gemini API key is missing. Add it to Artifi configuration.")
+
+    payload = json.dumps({
+        "system_instruction": {
+            "parts": [{"text": "You are Artifi, a helpful personal AI assistant. Be clear, useful, and concise."}]
+        },
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "generationConfig": {"temperature": 0.7, "maxOutputTokens": 1024},
+    }).encode("utf-8")
+    models = (
+        "gemini-3.5-flash-lite",
+        "gemini-flash-lite-latest",
+        "gemini-3.1-flash-lite",
+        "gemini-3.5-flash",
+    )
+    last_status = None
+    for model in models:
+        request = Request(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+            data=payload,
+            headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+            method="POST",
+        )
+        try:
+            with urlopen(request, timeout=45) as response:
+                result = json.loads(response.read().decode("utf-8"))
+        except HTTPError as error:
+            last_status = error.code
+            if error.code not in (404, 429, 500, 502, 503, 504):
+                break
+            continue
+        except (URLError, TimeoutError, OSError):
+            raise RuntimeError("Artifi could not reach Gemini. Check your internet connection.") from None
+
+        candidates = result.get("candidates") or []
+        parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
+        answer = "\n".join(part.get("text", "") for part in parts).strip()
+        if answer:
+            return answer
+
+    if last_status == 401 or last_status == 403:
+        raise RuntimeError("Gemini refused the API key. Check that the key is active and has Gemini API access.")
+    raise RuntimeError(f"Gemini could not answer (HTTP {last_status or 'unknown'}). Check key access or try again later.")
 
 
 def local_ip() -> str:
@@ -148,7 +203,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
         if path in ("/", "/login"):
-            name = "app.html" if path == "/" else "login.html"
+            name = "android.html" if path == "/" else "login.html"
             body = (STATIC / name).read_text(encoding="utf-8")
             body = body.replace("__IP__", local_ip()).replace("__PORT__", "8080")
             self.send_bytes(200, body.encode("utf-8"), "text/html; charset=utf-8")
@@ -185,7 +240,23 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path in ("/api/command", "/api/wake"):
-            self.send_json(200, {"ok": True, "assistant": "Artifi", "text": "Command received"})
+            token = self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+            if token not in TOKENS:
+                self.send_json(401, {"ok": False, "error": "Pair again to reconnect."})
+                return
+            if path == "/api/wake":
+                self.send_json(200, {"ok": True, "text": "Artifi is ready."})
+                return
+            prompt = str(body.get("text") or "").strip()
+            if not prompt:
+                self.send_json(400, {"ok": False, "error": "Type or say a message first."})
+                return
+            try:
+                answer = gemini_reply(prompt[:12000])
+            except RuntimeError as error:
+                self.send_json(502, {"ok": False, "error": str(error)})
+                return
+            self.send_json(200, {"ok": True, "assistant": "Artifi", "text": answer})
             return
 
         self.send_json(404, {"ok": False, "error": "Not found"})

@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10110f">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <title>Artifi</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #10110f;
+      --panel: #191b18;
+      --line: #30332d;
+      --text: #f3f1e9;
+      --muted: #a4a79e;
+      --ember: #ff8a36;
+      --mint: #86d8b2;
+      --user: #263d35;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      background: var(--bg); color: var(--text);
+      font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+      display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto;
+      min-height: 100dvh;
+    }
+    header {
+      display: flex; align-items: center; gap: 12px;
+      padding: max(12px, env(safe-area-inset-top)) 18px 12px;
+      border-bottom: 1px solid var(--line); background: #141512;
+    }
+    .mark { width: 38px; height: 38px; flex: 0 0 38px; }
+    .identity { min-width: 0; }
+    .identity strong { display: block; font-size: 15px; letter-spacing: 1.4px; }
+    .identity span { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
+    .status { margin-left: auto; display: flex; align-items: center; gap: 7px; color: var(--mint); font-size: 12px; }
+    .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    main { width: min(100%, 760px); margin: 0 auto; padding: 22px 18px; overflow-y: auto; }
+    .welcome { margin: 10px 0 28px; }
+    .welcome h1 { margin: 0 0 8px; font-family: Georgia, serif; font-weight: 400; font-size: 29px; }
+    .welcome p { max-width: 36em; margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
+    #feed { display: flex; flex-direction: column; gap: 15px; padding-bottom: 18px; }
+    .message { max-width: min(88%, 600px); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.55; }
+    .message.user { align-self: flex-end; padding: 11px 15px; border: 1px solid #365246; border-radius: 16px 16px 4px 16px; background: var(--user); }
+    .message.assistant { align-self: flex-start; padding: 2px 0; }
+    .message.error { color: #ffb38a; }
+    .label { display: block; margin-bottom: 4px; color: var(--ember); font-size: 11px; font-weight: 700; letter-spacing: .7px; }
+    .thinking { color: var(--muted); font-size: 13px; }
+    footer { border-top: 1px solid var(--line); background: #141512; padding: 11px 14px 8px; }
+    .tools { width: min(100%, 760px); margin: auto; display: flex; align-items: end; gap: 8px; }
+    textarea {
+      flex: 1; min-width: 0; min-height: 48px; max-height: 140px; resize: none;
+      padding: 13px 14px; border: 1px solid var(--line); border-radius: 14px;
+      background: var(--panel); color: var(--text); font: inherit; font-size: 15px; outline: none;
+    }
+    textarea:focus { border-color: var(--ember); }
+    button { min-width: 46px; height: 46px; border: 1px solid var(--line); border-radius: 13px; background: var(--panel); color: var(--text); font: inherit; cursor: pointer; }
+    button:active { transform: scale(.96); }
+    #mic.active { border-color: var(--ember); background: #422817; color: #ffc18c; }
+    #send { min-width: 68px; border-color: var(--ember); background: var(--ember); color: #20150d; font-weight: 700; }
+    .voice-toggle { width: auto; min-width: 0; height: auto; margin: 7px 0 0; padding: 5px 0; border: 0; background: none; color: var(--muted); font-size: 12px; }
+    .voice-toggle[aria-pressed="true"] { color: var(--mint); }
+    nav {
+      display: flex; justify-content: center; gap: 12px;
+      padding: 8px 14px max(9px, env(safe-area-inset-bottom));
+      border-top: 1px solid var(--line); background: #141512;
+    }
+    nav button { min-width: 120px; height: 42px; border: 0; background: transparent; color: var(--muted); font-size: 13px; }
+    nav button[aria-current="page"] { color: var(--ember); background: #2a2018; }
+    #installHelp { position: fixed; inset: auto 14px 80px; max-width: 430px; margin: auto; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: #20221e; box-shadow: 0 12px 40px #0009; line-height: 1.5; }
+    #installHelp[hidden] { display: none; }
+    @media (min-width: 700px) { main { padding-top: 36px; } .welcome h1 { font-size: 36px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <img class="mark" src="/phoenix.svg" alt="">
+    <div class="identity"><strong>ARTIFI</strong><span>Personal AI</span></div>
+    <div class="status" id="status" role="status">Ready</div>
+  </header>
+  <main id="main">
+    <section class="welcome" id="welcome">
+      <h1>What can I help with?</h1>
+      <p>Ask a question or tap Mic to speak. Messages are sent to Gemini using the key saved on this device.</p>
+    </section>
+    <section id="feed" aria-live="polite" aria-label="Conversation"></section>
+  </main>
+  <footer>
+    <div class="tools">
+      <button id="mic" type="button" title="Start voice input" aria-label="Start voice input">Mic</button>
+      <textarea id="prompt" rows="1" placeholder="Message Artifi" aria-label="Message Artifi"></textarea>
+      <button id="send" type="button">Send</button>
+    </div>
+    <button class="voice-toggle" id="voiceReplies" type="button" aria-pressed="true">Spoken replies: on</button>
+  </footer>
+  <nav aria-label="Main navigation">
+    <button id="chatTab" type="button" aria-current="page">Chat</button>
+    <button id="installTab" type="button">Install app</button>
+  </nav>
+  <div id="installHelp" role="status" hidden></div>
+  <script>
+    const token = sessionStorage.getItem('jarvis_token');
+    if (!token) location.replace('/login');
+    const feed = document.getElementById('feed');
+    const main = document.getElementById('main');
+    const prompt = document.getElementById('prompt');
+    const mic = document.getElementById('mic');
+    const status = document.getElementById('status');
+    const voiceReplies = document.getElementById('voiceReplies');
+    const installHelp = document.getElementById('installHelp');
+    let busy = false;
+    let recognition = null;
+    let listening = false;
+    let installPrompt = null;
+    let pauseVoiceForReply = false;
+
+    function addMessage(role, text, extra = '') {
+      const node = document.createElement('div');
+      node.className = `message ${role} ${extra}`.trim();
+      if (role === 'assistant') {
+        const label = document.createElement('span');
+        label.className = 'label';
+        label.textContent = 'ARTIFI';
+        node.append(label);
+      }
+      node.append(document.createTextNode(text));
+      feed.append(node);
+      main.scrollTop = main.scrollHeight;
+      document.getElementById('welcome').hidden = feed.children.length > 0;
+      return node;
+    }
+
+    function speak(text) {
+      if (voiceReplies.getAttribute('aria-pressed') !== 'true' || !('speechSynthesis' in window)) return;
+      speechSynthesis.cancel();
+      if (listening && recognition) {
+        pauseVoiceForReply = true;
+        recognition.stop();
+      }
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = navigator.language || 'en-US';
+      utterance.onend = () => {
+        if (pauseVoiceForReply && listening) {
+          pauseVoiceForReply = false;
+          try { recognition.start(); } catch (_) {}
+        }
+      };
+      speechSynthesis.speak(utterance);
+    }
+
+    async function sendMessage(text = prompt.value.trim()) {
+      if (!text || busy) return;
+      prompt.value = '';
+      addMessage('user', text);
+      const pending = addMessage('assistant', 'Thinking…', 'thinking');
+      busy = true;
+      status.textContent = 'Thinking';
+      document.getElementById('send').disabled = true;
+      try {
+        const response = await fetch('/api/command', {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text })
+        });
+        const data = await response.json();
+        if (response.status === 401) {
+          sessionStorage.removeItem('jarvis_token');
+          location.replace('/login');
+          return;
+        }
+        if (!response.ok || !data.ok) throw new Error(data.error || `Request failed (${response.status})`);
+        pending.replaceChildren();
+        const label = document.createElement('span');
+        label.className = 'label';
+        label.textContent = 'ARTIFI';
+        pending.append(label, document.createTextNode(data.text));
+        speak(data.text);
+      } catch (error) {
+        pending.classList.add('error');
+        pending.textContent = error.message || 'Could not reach Artifi.';
+      } finally {
+        busy = false;
+        status.textContent = listening ? 'Listening' : 'Ready';
+        document.getElementById('send').disabled = false;
+        prompt.focus();
+      }
+    }
+
+    document.getElementById('send').addEventListener('click', () => sendMessage());
+    prompt.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(); }
+    });
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      mic.disabled = true;
+      mic.title = 'Voice recognition is not available in this browser';
+    } else {
+      recognition = new SpeechRecognition();
+      recognition.lang = navigator.language || 'en-US';
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.onresult = event => {
+        let finalText = '';
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const part = event.results[i][0].transcript;
+          if (event.results[i].isFinal) finalText += part;
+          else interim += part;
+        }
+        if (interim) status.textContent = interim.slice(0, 28);
+        if (finalText.trim()) sendMessage(finalText.trim());
+      };
+      recognition.onerror = event => {
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          listening = false;
+          mic.classList.remove('active');
+          mic.textContent = 'Mic';
+          status.textContent = 'Allow microphone';
+        } else if (event.error !== 'no-speech') {
+          status.textContent = 'Voice unavailable';
+        }
+      };
+      recognition.onend = () => {
+        if (listening && !pauseVoiceForReply) {
+          try { recognition.start(); } catch (_) {}
+        }
+      };
+      mic.addEventListener('click', () => {
+        listening = !listening;
+        mic.classList.toggle('active', listening);
+        mic.textContent = listening ? 'Stop' : 'Mic';
+        mic.title = listening ? 'Stop voice input' : 'Start voice input';
+        status.textContent = listening ? 'Listening' : 'Ready';
+        if (listening) {
+          try { recognition.start(); } catch (_) { status.textContent = 'Tap Mic to retry'; }
+        } else {
+          recognition.stop();
+        }
+      });
+    }
+
+    voiceReplies.addEventListener('click', () => {
+      const enabled = voiceReplies.getAttribute('aria-pressed') !== 'true';
+      voiceReplies.setAttribute('aria-pressed', String(enabled));
+      voiceReplies.textContent = `Spoken replies: ${enabled ? 'on' : 'off'}`;
+      if (!enabled && 'speechSynthesis' in window) speechSynthesis.cancel();
+    });
+
+    window.addEventListener('beforeinstallprompt', event => {
+      event.preventDefault();
+      installPrompt = event;
+    });
+    document.getElementById('installTab').addEventListener('click', async () => {
+      if (installPrompt) {
+        installPrompt.prompt();
+        await installPrompt.userChoice;
+        installPrompt = null;
+        return;
+      }
+      installHelp.textContent = /iPhone|iPad/i.test(navigator.userAgent)
+        ? 'To install: tap Share, then Add to Home Screen.'
+        : 'To install: open the browser menu and tap Install app or Add to Home screen.';
+      installHelp.hidden = false;
+      setTimeout(() => { installHelp.hidden = true; }, 7000);
+    });
+    document.getElementById('chatTab').addEventListener('click', () => {
+      main.scrollTop = 0;
+      prompt.focus();
+    });
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+  </script>
+</body>
+</html>
