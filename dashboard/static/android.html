@@ -38,9 +38,6 @@
     .status { margin-left: auto; display: flex; align-items: center; gap: 7px; color: var(--mint); font-size: 12px; }
     .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
     #voiceSelect { max-width: 126px; min-height: 36px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--text); padding: 0 7px; }
-    .quick-strip { display: flex; align-items: center; gap: 8px; overflow-x: auto; padding: 9px 14px; border-bottom: 1px solid var(--line); background: #e4ece7; }
-    .quick-strip button, .quick-strip a { flex: 0 0 auto; min-height: 34px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); text-decoration: none; font-size: 12px; }
-    .quick-strip output { flex: 0 0 auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
     main { width: min(100%, 760px); margin: 0 auto; padding: 22px 18px; overflow-y: auto; }
     .welcome { margin: 10px 0 28px; }
     .welcome h1 { margin: 0 0 8px; font-family: Georgia, serif; font-weight: 400; font-size: 29px; }
@@ -94,13 +91,6 @@
     <select id="voiceSelect" aria-label="Spoken voice" title="Change spoken voice"><option value="">System voice</option></select>
     <div class="status" id="status" role="status">Ready</div>
   </header>
-  <section class="quick-strip" aria-label="Phone information and quick links">
-    <button id="weatherButton" type="button">Weather</button>
-    <output id="weatherInfo" aria-live="polite">Weather: tap to check</output>
-    <output id="batteryInfo" aria-live="polite">Battery: checking</output>
-    <a href="https://www.youtube.com/" target="_blank" rel="noopener">YouTube</a>
-    <a href="https://www.google.com/" target="_blank" rel="noopener">Google</a>
-  </section>
   <main id="main">
     <section id="chatView">
       <section class="welcome" id="welcome">
@@ -147,8 +137,6 @@
     const voiceReplies = document.getElementById('voiceReplies');
     const voiceSelect = document.getElementById('voiceSelect');
     const installHelp = document.getElementById('installHelp');
-    const weatherInfo = document.getElementById('weatherInfo');
-    const batteryInfo = document.getElementById('batteryInfo');
     const chatView = document.getElementById('chatView');
     const builderView = document.getElementById('builderView');
     let busy = false;
@@ -227,40 +215,23 @@
       });
     }
 
-    async function showWeather() {
-      weatherInfo.textContent = 'Weather: locating…';
-      try {
-        const report = await currentWeather();
-        weatherInfo.textContent = report.replace(/^Currently /, '');
-        return report;
-      } catch (error) {
-        weatherInfo.textContent = error.message;
-        throw error;
-      }
+    async function currentBattery() {
+      if (!navigator.getBattery) throw new Error('Battery status is unavailable in this browser.');
+      const battery = await navigator.getBattery();
+      const chargeState = battery.charging ? ' and charging' : '';
+      return `Your battery is at ${Math.round(battery.level * 100)} percent${chargeState}.`;
     }
 
-    async function updateBattery() {
-      if (!navigator.getBattery) {
-        batteryInfo.textContent = 'Battery: unavailable in this browser';
-        return;
+    function requestedSite(text) {
+      const value = text.toLowerCase();
+      if (/\b(?:open|launch|start|go to|take me to|visit)\s+(?:the\s+)?youtube(?:\s+app)?\b/.test(value)) {
+        return 'https://www.youtube.com/';
       }
-      try {
-        const battery = await navigator.getBattery();
-        const render = () => {
-          const charging = battery.charging ? ' · charging' : '';
-          batteryInfo.textContent = `Battery: ${Math.round(battery.level * 100)}%${charging}`;
-        };
-        render();
-        battery.addEventListener('levelchange', render);
-        battery.addEventListener('chargingchange', render);
-      } catch (_) {
-        batteryInfo.textContent = 'Battery: unavailable in this browser';
+      if (/\b(?:open|launch|start|go to|take me to|visit)\s+(?:the\s+)?google(?:\s+app)?\b/.test(value)) {
+        return 'https://www.google.com/';
       }
+      return null;
     }
-    updateBattery();
-    document.getElementById('weatherButton').addEventListener('click', async () => {
-      try { speak(await showWeather()); } catch (_) {}
-    });
 
     async function sendMessage(text = prompt.value.trim()) {
       if (!text || busy) return;
@@ -271,9 +242,20 @@
       status.textContent = 'Thinking';
       document.getElementById('send').disabled = true;
       try {
+        const destination = requestedSite(text);
+        if (destination) {
+          const siteName = destination.includes('youtube') ? 'YouTube' : 'Google';
+          pending.replaceChildren();
+          const label = document.createElement('span');
+          label.className = 'label';
+          label.textContent = 'ARTIFI';
+          pending.append(label, document.createTextNode(`Opening ${siteName}…`));
+          status.textContent = `Opening ${siteName}`;
+          location.assign(destination);
+          return;
+        }
         if (/\b(weather|forecast)\b/i.test(text)) {
           const report = await currentWeather();
-          weatherInfo.textContent = report.replace(/^Currently /, '');
           pending.replaceChildren();
           const label = document.createElement('span');
           label.className = 'label';
@@ -281,6 +263,16 @@
           const answer = cleanReply(report);
           pending.append(label, document.createTextNode(answer));
           speak(answer);
+          return;
+        }
+        if (/\b(battery|charge level|battery percentage)\b/i.test(text)) {
+          const report = await currentBattery();
+          pending.replaceChildren();
+          const label = document.createElement('span');
+          label.className = 'label';
+          label.textContent = 'ARTIFI';
+          pending.append(label, document.createTextNode(report));
+          speak(report);
           return;
         }
         const response = await fetch('/api/command', {
